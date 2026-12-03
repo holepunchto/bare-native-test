@@ -1,5 +1,7 @@
 const test = require('brittle')
+const fs = require('bare-fs')
 const path = require('bare-path')
+const { pathToFileURL } = require('bare-url')
 const os = require('bare-os')
 const { spawn } = require('bare-subprocess')
 
@@ -60,7 +62,90 @@ test('later env takes precedence over stdin', { timeout }, async (t) => {
   t.ok(stdout.includes('ok 1 - sees env'))
 })
 
-function cli(t, fixture, flags = [], input = null) {
+test('paths in the configuration are relative to it', { timeout }, async (t) => {
+  const { status, stdout } = await cli(t, 'pass', [
+    '--build-config',
+    path.join('test', 'fixtures', 'config', 'paths.js')
+  ])
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
+test('the configuration cannot change the format', { timeout }, async (t) => {
+  const { status, stdout } = await cli(t, 'pass', [
+    '--build-config',
+    path.join('test', 'fixtures', 'config', 'format.js')
+  ])
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
+test('the configuration adds to the deferred modules', { timeout }, async (t) => {
+  const { status, stdout } = await cli(t, 'defer', [
+    '--defer',
+    'missing-from-flag',
+    '--build-config',
+    path.join('test', 'fixtures', 'config', 'defer.js')
+  ])
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
+// The tests reach neither the toolkit nor the runtime from where they are, as
+// when both are dependencies of a dependency.
+test('the setup is resolved from the runtime', { timeout }, async (t) => {
+  const cwd = await passing(t)
+
+  const runtime = pathToFileURL(require.resolve('bare-native/runtime')).href
+
+  const { status, stdout } = await cli(t, 'pass', ['--runtime', runtime], null, cwd)
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
+// Another app may be in front, as one is when the run starts from a terminal.
+test('a macOS app is launched active', { timeout, skip: os.platform() !== 'darwin' }, async (t) => {
+  const { status, stdout } = await cli(t, 'active')
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - is active'))
+})
+
+// The runtime is linked into the tests, as a package manager links a
+// dependency whose own dependencies are next to it rather than inside of it.
+test('the setup is resolved from where the runtime really is', { timeout }, async (t) => {
+  const cwd = await passing(t)
+
+  fs.mkdirSync(path.join(cwd, 'node_modules'))
+  fs.symlinkSync(
+    path.dirname(require.resolve('bare-native/package')),
+    path.join(cwd, 'node_modules', 'bare-native'),
+    'junction'
+  )
+
+  const { status, stdout } = await cli(t, 'pass', ['--runtime', 'bare-native/runtime'], null, cwd)
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
+// A directory of its own holding only the passing fixture.
+async function passing(t) {
+  const cwd = await t.tmp()
+
+  const fixture = path.join(cwd, 'test', 'fixtures', 'pass.js')
+
+  fs.mkdirSync(path.dirname(fixture), { recursive: true })
+  fs.copyFileSync(path.join(__dirname, 'test', 'fixtures', 'pass.js'), fixture)
+
+  return cwd
+}
+
+function cli(t, fixture, flags = [], input = null, cwd = __dirname) {
   const subprocess = spawn(
     os.execPath(),
     [
@@ -70,7 +155,7 @@ function cli(t, fixture, flags = [], input = null) {
       ...flags,
       path.join('test', 'fixtures', fixture + '.js')
     ],
-    { cwd: __dirname, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'inherit'] }
+    { cwd, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'inherit'] }
   )
 
   if (input !== null) subprocess.stdin.end(input)

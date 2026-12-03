@@ -41,14 +41,14 @@ Then run the entry point:
 ```js
 const run = require('bare-native-test')
 
-const exitCode = await run('test.js', { runtime: 'bare-app-kit/runtime' })
+const { ok } = await run('test.js', { runtime: 'bare-app-kit/runtime' })
 ```
 
 The entry point is built into an app with <https://github.com/holepunchto/bare-build> for a device found with <https://github.com/holepunchto/bare-device>, and the output of the app is streamed as TAP. The run is judged by that output alone: it passes when the plan is complete and no test failed, however the app exits.
 
-The app is installed with its runtime permissions already granted, so a test never waits on a permission dialog. On Android they still have to be declared, which the default manifest does not do.
+The app is installed with its runtime permissions already granted, so a test never waits on a permission dialog. On Android they still have to be declared, which the default manifest does not do, so a test that needs one passes a manifest of its own as `android: { manifest }` with `--build-config`, described below.
 
-An iOS device only runs a signed app, so a run on one needs the signing options of `bare-build`, and an `identifier` the provisioning profile covers. They are read from a module:
+An iOS device only runs a signed app. `bare-build` signs an app for one by default, but a run on one still needs a provisioning profile, and an `identifier` the profile covers. They are read from a module:
 
 `test/build.js`
 
@@ -58,17 +58,18 @@ module.exports = ({ device }) => {
 
   return {
     identifier: 'to.holepunch.bare.native.test',
-    sign: true,
-    provisioningProfile: 'test/Tests.mobileprovision',
-    infoPlist: 'test/Info.plist'
+    ios: {
+      provisioningProfile: 'test/Tests.mobileprovision',
+      infoPlist: 'test/Info.plist'
+    }
   }
 }
 ```
 
-The module exports either an object of options, or a function that returns one. The function is called with `{ device }`, the device the app is built for, so the options can differ per platform.
+The module exports either an object of options, or a function that returns one. The function is called with `{ device }`, the device the app is built for, so the options can differ per platform. Paths in the options are relative to the module. The run sets `base`, `hosts`, `runtime`, `out` and `format` itself, and joins `defer` with the specifiers given to `--defer`.
 
 ```console
-bare-native-test --platform ios --device "iPhone" --config test/build.js test.js
+bare-native-test --platform ios --device "iPhone" --build-config test/build.js test.js
 ```
 
 A run that needs something done on this machine around the app, such as driving the device while the tests watch it, gets `--before` and `--after`. The `before` hook runs once the app is installed, `after` once the run is over, even when it bailed, and receives whatever `before` resolved with.
@@ -110,31 +111,31 @@ Build the tests at `<entry>` into an app for a device, launch it there, and stre
 
 ```console
 --version|-v
---config <path>
+--build-config <path>
 --before <path>
 --after <path>
 --platform <name>
 --device|-d <name>
 --runtime <specifier>
 --out|-o <dir>
+--defer <specifier>
 --env <NAME=VALUE>
 --timeout <ms>
 --help|-h
 ```
 
-| Flag                 | Default                           | Description                                                                  |
-| -------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| `--config`           | Nothing                           | A module exporting further `bare-build` options                              |
-| `--before`           | Nothing                           | A module to run on this machine before the app is launched                   |
-| `--after`            | Nothing                           | A module to run on this machine after the run                                |
-| `--platform`         | The current platform              | The platform to run on, such as `darwin` or `ios`                            |
-| `--device`           | This machine, or a running device | The name of the device to run on                                             |
-| `--runtime`          | `bare-native/runtime`             | The runtime to build the app with                                            |
-| `--out`              | `build/test`                      | Where to write the entry point and the app                                   |
-| `--android-manifest` | The default manifest              | A manifest template to build the Android app from                            |
-| `--defer`            | Nothing                           | A module specifier to defer resolution of                                    |
-| `--env`              | Nothing                           | An environment variable to set for the app, or `@<path>` or `-` to read them |
-| `--timeout`          | 5 minutes                         | Give up on a run that stops making progress for this long                    |
+| Flag             | Default                           | Description                                                                  |
+| ---------------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| `--build-config` | Nothing                           | A module exporting further `bare-build` options                              |
+| `--before`       | Nothing                           | A module to run on this machine before the app is launched                   |
+| `--after`        | Nothing                           | A module to run on this machine after the run                                |
+| `--platform`     | The current platform              | The platform to run on, such as `darwin` or `ios`                            |
+| `--device`       | This machine, or a running device | The name of the device to run on                                             |
+| `--runtime`      | `bare-native/runtime`             | The runtime to build the app with                                            |
+| `--out`          | `build/test`                      | Where to write the entry point and the app                                   |
+| `--defer`        | Nothing                           | A module specifier to defer resolution of                                    |
+| `--env`          | Nothing                           | An environment variable to set for the app, or `@<path>` or `-` to read them |
+| `--timeout`      | 5 minutes                         | Give up on a run that stops making progress for this long                    |
 
 ## License
 

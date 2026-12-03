@@ -1,34 +1,33 @@
 const fs = require('fs')
 const path = require('path')
+const { fileURLToPath, pathToFileURL } = require('url')
+const resolve = require('bare-module-resolve')
 const bareBuild = require('bare-build')
 const { find } = require('bare-device')
 const TAPResult = require('./lib/tap')
 
 const platforms = {
   darwin: require('./lib/platform/darwin'),
-  ios: require('./lib/platform/ios'),
-  android: require('./lib/platform/android'),
+  ios: {},
+  android: {},
   linux: require('./lib/platform/linux'),
   win32: require('./lib/platform/win32')
 }
 
 module.exports = async function run(entry, opts = {}) {
   const {
-    cwd = path.resolve('.'),
+    base = path.resolve('.'),
     device: query = null,
     runtime = 'bare-native/runtime',
-    name = 'Tests',
-    identifier = 'to.holepunch.bare.native.test',
-    androidManifest = null,
     defer = [],
     env = {},
-    config = {},
+    build = {},
     before = null,
     after = null,
     timeout = 5 * 60 * 1000
   } = opts
 
-  const out = path.resolve(cwd, opts.out || path.join('build', 'test'))
+  const out = path.resolve(base, opts.out || path.join('build', 'test'))
 
   const device = await find({ platform: opts.platform, name: query })
 
@@ -36,20 +35,17 @@ module.exports = async function run(entry, opts = {}) {
 
   if (platform === undefined) throw new Error(`Unsupported platform '${device.platform}'`)
 
-  const app = await build(generate(entry, platform, cwd, out), {
-    app: platform.app(out, name),
-    name,
-    identifier,
+  const app = await buildApp(entry, {
+    platform,
     host: device.host,
     runtime,
-    androidManifest,
     defer,
-    config: typeof config === 'function' ? await config({ device }) : config,
-    cwd,
+    build: typeof build === 'function' ? await build({ device }) : build,
+    base,
     out
   })
 
-  if (app === null) return 1
+  if (app === null) return { ok: false, planned: null, count: 0, failed: 0 }
 
   await device.install(app, { grant: true })
 
@@ -58,26 +54,77 @@ module.exports = async function run(entry, opts = {}) {
   let result
 
   try {
-    result = await report(await device.launch(app, { args: platform.args, env }), platform, timeout)
+    result = await report(
+      await device.launch(app, {
+        args: platform.args,
+        activate: platform.activate,
+        ignore: platform.ignore,
+        env
+      }),
+      timeout
+    )
   } finally {
     if (after) await after({ device, app }, state)
   }
 
-  return result.ok ? 0 : 1
+  const { ok, planned, count, failed } = result
+
+  return { ok, planned, count, failed }
 }
 
-function generate(entry, platform, cwd, out) {
+async function generate(entry, platform, runtime, base, out) {
   fs.mkdirSync(out, { recursive: true })
 
   const wrapper = path.join(out, 'entry.js')
 
-  let source = platform.setup
+  let source = platform.setup ? await platform.setup(resolver(runtime, base)) : ''
 
-  source += `\nrequire(${JSON.stringify(relative(out, path.resolve(cwd, entry)))})\n`
+  source += `\nrequire(${JSON.stringify(relative(out, path.resolve(base, entry)))})\n`
 
   fs.writeFileSync(wrapper, source)
 
   return wrapper
+}
+
+// The setup reaches into the toolkit of the runtime, which the runtime depends
+// on but the tests need not, so it is resolved from the runtime. A runtime given
+// as a module rather than a specifier has no location to resolve from.
+function resolver(runtime, base) {
+  if (typeof runtime !== 'string') return (specifier) => Promise.resolve(specifier)
+
+  let parent = null
+
+  return async function (specifier) {
+    if (parent === null) parent = await locate(runtime, pathToFileURL(base + '/'))
+
+    return (await locate(specifier, parent)).href
+  }
+}
+
+async function locate(specifier, parentURL) {
+  for await (const candidate of resolve(specifier, parentURL, readPackage)) {
+    // As the module loader does, so that what the module requires is found
+    // from where it really is.
+    if (isFile(candidate)) return pathToFileURL(fs.realpathSync(fileURLToPath(candidate)))
+  }
+
+  throw new Error(`Cannot find module '${specifier}' imported from '${parentURL.href}'`)
+}
+
+function readPackage(url) {
+  try {
+    return JSON.parse(fs.readFileSync(url))
+  } catch {
+    return null
+  }
+}
+
+function isFile(url) {
+  try {
+    return fs.statSync(url).isFile()
+  } catch {
+    return false
+  }
 }
 
 // A specifier is separated by `/` on every platform.
@@ -87,25 +134,35 @@ function relative(from, to) {
   return result.startsWith('.') ? result : './' + result
 }
 
-async function build(entry, opts) {
-  const { app, name, identifier, host, runtime, androidManifest, defer, config, cwd, out } = opts
-
-  fs.rmSync(app, { recursive: true, force: true })
+async function buildApp(entry, opts) {
+  const { platform, host, runtime, defer, build = {}, base, out } = opts
 
   try {
-    for await (const _ of bareBuild(entry, {
-      base: cwd,
-      name,
-      identifier,
+    let app = null
+
+    const options = {
+      name: 'Tests',
+      identifier: 'to.holepunch.bare.native.test',
+      ...build,
+      defer: [...defer, ...(build.defer || [])],
+      // The run depends on these, so the build options cannot change them.
+      base,
       hosts: [host],
       runtime,
-      androidManifest,
-      defer,
       out,
-      ...config
-    })) {
-      //
+      format: 'app'
     }
+
+    for await (const resource of bareBuild(
+      await generate(entry, platform, runtime, base, out),
+      options
+    )) {
+      if (resource.type === 'app') app = resource.path
+    }
+
+    if (app === null) throw new Error('The build did not produce an app')
+
+    return app
   } catch (err) {
     console.log('Bail out! The test app did not build')
 
@@ -113,12 +170,10 @@ async function build(entry, opts) {
 
     return null
   }
-
-  return app
 }
 
 // The run is judged by its TAP output, never by how the app exits.
-async function report(app, platform, timeout) {
+async function report(app, timeout) {
   const result = new TAPResult()
 
   let finish
@@ -126,11 +181,7 @@ async function report(app, platform, timeout) {
     finish = resolve
   })
 
-  const ignored = (line) => platform.ignore.some((pattern) => pattern.test(line))
-
   const ended = lines(app.stdout, (line) => {
-    if (ignored(line)) return
-
     console.log(line)
 
     result.push(line)
@@ -138,9 +189,7 @@ async function report(app, platform, timeout) {
     if (result.done) finish()
   })
 
-  lines(app.stderr, (line) => {
-    if (!ignored(line)) comment(line)
-  })
+  lines(app.stderr, (line) => comment(line))
 
   Promise.all([app.exited, ended]).then(finish)
 
@@ -175,8 +224,9 @@ function lines(stream, online) {
     let buffered = ''
 
     stream
+      .setEncoding('utf8')
       .on('data', (data) => {
-        const parts = (buffered + data.toString()).split(/\r?\n/)
+        const parts = (buffered + data).split(/\r?\n/)
 
         buffered = parts.pop()
 

@@ -21,6 +21,10 @@
     "path": {
       "bare": "bare-path",
       "default": "path"
+    },
+    "url": {
+      "bare": "bare-url",
+      "default": "url"
     }
   },
   "bin": {
@@ -48,10 +52,12 @@
   },
   "homepage": "https://github.com/holepunchto/bare-native-test#readme",
   "dependencies": {
-    "bare-build": "^1.4.1",
+    "bare-build": "^2.0.0",
     "bare-device": "^0.1.11",
     "bare-fs": "^4.8.2",
+    "bare-module-resolve": "^1.12.6",
     "bare-path": "^3.1.2",
+    "bare-url": "^2.5.8",
     "paparam": "^1.13.0"
   },
   "peerDependencies": {

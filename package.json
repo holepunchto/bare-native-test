@@ -52,7 +52,6 @@
   },
   "homepage": "https://github.com/holepunchto/bare-native-test#readme",
   "dependencies": {
-    "bare-build": "^2.0.0",
     "bare-device": "^0.1.11",
     "bare-fs": "^4.8.2",
     "bare-module-resolve": "^1.12.6",
@@ -61,6 +60,7 @@
     "paparam": "^1.13.0"
   },
   "peerDependencies": {
+    "bare-build": "^2.0.0",
     "bare-native": "^0.3.2"
   },
   "peerDependenciesMeta": {
@@ -69,10 +69,13 @@
     }
   },
   "devDependencies": {
+    "bare-app-kit": "^0.4.0",
+    "bare-build": "^2.0.0",
     "bare-env": "^3.0.1",
-    "bare-native": "^0.3.2",
+    "bare-gtk": "^0.5.0",
     "bare-os": "^3.9.3",
     "bare-subprocess": "^6.2.0",
+    "bare-win-ui": "^0.4.0",
     "brittle": "^4.3.0",
     "lunte": "^1.8.0",
     "prettier": "^3.4.1",

@@ -6,7 +6,7 @@ Run tests inside native apps built with Bare. Layout and drawing only happen whi
 npm i [-g] bare-native-test
 ```
 
-The default runtime is `bare-native/runtime`, so `bare-native` is expected to be installed alongside, unless another runtime is passed.
+`bare-build` is a peer dependency, so the app is built with the version installed alongside. The default runtime is `bare-native/runtime`, so `bare-native` is expected to be installed alongside as well, unless another runtime is passed.
 
 ## Usage
 

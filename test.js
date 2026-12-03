@@ -7,6 +7,14 @@ const { spawn } = require('bare-subprocess')
 
 const timeout = 5 * 60 * 1000
 
+// The runtimes are used directly rather than through bare-native, which itself
+// depends on this module.
+const runtime = {
+  darwin: 'bare-app-kit/runtime',
+  linux: 'bare-gtk/runtime',
+  win32: 'bare-win-ui/runtime'
+}[os.platform()]
+
 test('passing tests', { timeout }, async (t) => {
   const { status, stdout } = await cli(t, 'pass')
 
@@ -99,9 +107,9 @@ test('the configuration adds to the deferred modules', { timeout }, async (t) =>
 test('the setup is resolved from the runtime', { timeout }, async (t) => {
   const cwd = await passing(t)
 
-  const runtime = pathToFileURL(require.resolve('bare-native/runtime')).href
+  const url = pathToFileURL(require.resolve(runtime)).href
 
-  const { status, stdout } = await cli(t, 'pass', ['--runtime', runtime], null, cwd)
+  const { status, stdout } = await cli(t, 'pass', ['--runtime', url], null, cwd)
 
   t.is(status, 0)
   t.ok(stdout.includes('ok 1 - passes'))
@@ -120,14 +128,16 @@ test('a macOS app is launched active', { timeout, skip: os.platform() !== 'darwi
 test('the setup is resolved from where the runtime really is', { timeout }, async (t) => {
   const cwd = await passing(t)
 
+  const name = runtime.split('/')[0]
+
   fs.mkdirSync(path.join(cwd, 'node_modules'))
   fs.symlinkSync(
-    path.dirname(require.resolve('bare-native/package')),
-    path.join(cwd, 'node_modules', 'bare-native'),
+    path.dirname(require.resolve(name + '/package')),
+    path.join(cwd, 'node_modules', name),
     'junction'
   )
 
-  const { status, stdout } = await cli(t, 'pass', ['--runtime', 'bare-native/runtime'], null, cwd)
+  const { status, stdout } = await cli(t, 'pass', ['--runtime', runtime], null, cwd)
 
   t.is(status, 0)
   t.ok(stdout.includes('ok 1 - passes'))
@@ -152,6 +162,7 @@ function cli(t, fixture, flags = [], input = null, cwd = __dirname) {
       path.join(__dirname, 'bin.js'),
       '--out',
       path.join('build', 'test', fixture),
+      ...(flags.includes('--runtime') ? [] : ['--runtime', runtime]),
       ...flags,
       path.join('test', 'fixtures', fixture + '.js')
     ],

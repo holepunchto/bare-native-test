@@ -52,7 +52,7 @@
   },
   "homepage": "https://github.com/holepunchto/bare-native-test#readme",
   "dependencies": {
-    "bare-device": "^0.1.11",
+    "bare-device": "^0.1.14",
     "bare-fs": "^4.8.2",
     "bare-module-resolve": "^1.12.6",
     "bare-path": "^3.1.2",

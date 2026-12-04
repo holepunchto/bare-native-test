@@ -181,17 +181,17 @@ async function report(app, timeout) {
     finish = resolve
   })
 
-  const ended = lines(app.stdout, (line) => {
-    console.log(line)
+  app
+    .on('stdout', (line) => {
+      console.log(line)
 
-    result.push(line)
+      result.push(line)
 
-    if (result.done) finish()
-  })
+      if (result.done) finish()
+    })
+    .on('stderr', (line) => comment(line))
 
-  lines(app.stderr, (line) => comment(line))
-
-  Promise.all([app.exited, ended]).then(finish)
+  Promise.all([app.exited, app.ended]).then(finish)
 
   // Each case has a timeout of its own, so this only catches a stalled run.
   const timer = setTimeout(() => {
@@ -217,27 +217,6 @@ async function report(app, timeout) {
   await app.close()
 
   return result
-}
-
-function lines(stream, online) {
-  return new Promise((resolve) => {
-    let buffered = ''
-
-    stream
-      .setEncoding('utf8')
-      .on('data', (data) => {
-        const parts = (buffered + data).split(/\r?\n/)
-
-        buffered = parts.pop()
-
-        for (const line of parts) online(line)
-      })
-      .on('end', () => {
-        if (buffered !== '') online(buffered)
-
-        resolve()
-      })
-  })
 }
 
 // A platform that does not report how an app exits leaves both unset. Windows

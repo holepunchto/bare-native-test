@@ -115,6 +115,19 @@ test('the setup is resolved from the runtime', { timeout }, async (t) => {
   t.ok(stdout.includes('ok 1 - passes'))
 })
 
+test('runs tests in a ESM package', { timeout }, async (t) => {
+  const cwd = await passing(t)
+
+  fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ type: 'module' }))
+
+  const url = pathToFileURL(require.resolve(runtime)).href
+
+  const { status, stdout } = await cli(t, 'pass', ['--runtime', url], null, cwd)
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - passes'))
+})
+
 // Another app may be in front, as one is when the run starts from a terminal.
 test('a macOS app is launched active', { timeout, skip: os.platform() !== 'darwin' }, async (t) => {
   const { status, stdout } = await cli(t, 'active')

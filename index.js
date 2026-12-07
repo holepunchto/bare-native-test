@@ -75,7 +75,7 @@ module.exports = async function run(entry, opts = {}) {
 async function generate(entry, platform, runtime, base, out) {
   fs.mkdirSync(out, { recursive: true })
 
-  const wrapper = path.join(out, 'entry.js')
+  const wrapper = path.join(out, 'entry.cjs')
 
   let source = platform.setup ? await platform.setup(resolver(runtime, base)) : ''
 

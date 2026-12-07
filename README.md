@@ -103,11 +103,17 @@ bare-make test env > test.env
 bare-native-test --env @test.env test.js
 ```
 
+The arguments after `--` are passed to the app, which reads them from `Bare.argv`. On macOS, they follow `-ApplePersistenceIgnoreState YES`, which every run passes:
+
+```console
+bare-native-test test.js -- --verbose
+```
+
 ## CLI
 
-#### `bare-native-test [flags] <entry>`
+#### `bare-native-test [flags] <entry> [-- <arg>...]`
 
-Build the tests at `<entry>` into an app for a device, launch it there, and stream its TAP output. Exits with `0` if the output reports a complete run with no failures, and `1` otherwise.
+Build the tests at `<entry>` into an app for a device, launch it there with the arguments after `--`, and stream its TAP output. Exits with `0` if the output reports a complete run with no failures, and `1` otherwise.
 
 ```console
 --version|-v

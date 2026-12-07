@@ -31,6 +31,8 @@ interface Options<State = void> {
   defer?: string[]
   /** Environment variables to set for the app. This machine only, and ignored elsewhere. */
   env?: Record<string, string>
+  /** Arguments to launch the app with, which follow `Bare.argv[0]` and any the platform needs. */
+  args?: string[]
   /**
    * Further options for `bare-build`, for an app that has to be built in a way the other options
    * do not cover, such as one signed with a provisioning profile for an iOS device, which also

@@ -21,6 +21,7 @@ module.exports = async function run(entry, opts = {}) {
     runtime = 'bare-native/runtime',
     defer = [],
     env = {},
+    args = [],
     build = {},
     before = null,
     after = null,
@@ -56,7 +57,7 @@ module.exports = async function run(entry, opts = {}) {
   try {
     result = await report(
       await device.launch(app, {
-        args: platform.args,
+        args: [...(platform.args || []), ...args],
         activate: platform.activate,
         ignore: platform.ignore,
         env

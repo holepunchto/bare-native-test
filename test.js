@@ -36,6 +36,13 @@ test('env', { timeout }, async (t) => {
   t.ok(stdout.includes('ok 1 - sees env'))
 })
 
+test('args after -- are passed to the app', { timeout }, async (t) => {
+  const { status, stdout } = await cli(t, 'args', [], null, __dirname, ['--', '--flag', 'a b'])
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - sees args'))
+})
+
 test('env from stdin', { timeout }, async (t) => {
   const { status, stdout } = await cli(
     t,
@@ -168,7 +175,7 @@ async function passing(t) {
   return cwd
 }
 
-function cli(t, fixture, flags = [], input = null, cwd = __dirname) {
+function cli(t, fixture, flags = [], input = null, cwd = __dirname, args = []) {
   const subprocess = spawn(
     os.execPath(),
     [
@@ -177,7 +184,8 @@ function cli(t, fixture, flags = [], input = null, cwd = __dirname) {
       path.join('build', 'test', fixture),
       ...(flags.includes('--runtime') ? [] : ['--runtime', runtime]),
       ...flags,
-      path.join('test', 'fixtures', fixture + '.js')
+      path.join('test', 'fixtures', fixture + '.js'),
+      ...args
     ],
     { cwd, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'inherit'] }
   )

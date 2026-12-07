@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs')
 const path = require('path')
-const { command, arg, flag, summary } = require('paparam')
+const { command, arg, flag, summary, footer, argv } = require('paparam')
 const pkg = require('./package')
 const program = require('#runtime')
 const run = require('.')
@@ -24,6 +24,7 @@ const cmd = command(
     'An environment variable to set for the app, or @<path> or - to read them from a file or stdin'
   ).multiple(),
   flag('--timeout <ms>', 'Give up on a run that stops making progress for this long'),
+  footer('Arguments after -- are passed to the app.'),
   async ({ args, flags }) => {
     const { version, platform, device, runtime, out, defer, env } = flags
 
@@ -40,6 +41,7 @@ const cmd = command(
       out,
       defer,
       env: variables(env),
+      args: passthrough,
       build,
       before,
       after,
@@ -175,4 +177,9 @@ function load(specifier) {
   return 'default' in module ? module.default : module
 }
 
-cmd.parse()
+// Everything after `--` is passed to the app as it is, rather than parsed.
+const input = argv()
+const separator = input.indexOf('--')
+const passthrough = separator === -1 ? [] : input.slice(separator + 1)
+
+cmd.parse(separator === -1 ? input : input.slice(0, separator))

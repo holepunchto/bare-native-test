@@ -29,6 +29,16 @@ test('failing tests', { timeout }, async (t) => {
   t.ok(stdout.includes('not ok 1 - fails'))
 })
 
+test('the harness of the runtime is loaded before the tests', { timeout }, async (t) => {
+  const { status, stdout } = await cli(t, 'harnessed', [
+    '--runtime',
+    './test/fixtures/harness/runtime.js'
+  ])
+
+  t.is(status, 0)
+  t.ok(stdout.includes('ok 1 - is harnessed'))
+})
+
 test('env', { timeout }, async (t) => {
   const { status, stdout } = await cli(t, 'env', ['--env', 'BARE_NATIVE_TEST=env'])
 
@@ -111,7 +121,7 @@ test('the configuration adds to the deferred modules', { timeout }, async (t) =>
 
 // The tests reach neither the toolkit nor the runtime from where they are, as
 // when both are dependencies of a dependency.
-test('the setup is resolved from the runtime', { timeout }, async (t) => {
+test('the harness is found from the runtime', { timeout }, async (t) => {
   const cwd = await passing(t)
 
   const url = pathToFileURL(require.resolve(runtime)).href
@@ -145,7 +155,7 @@ test('a macOS app is launched active', { timeout, skip: os.platform() !== 'darwi
 
 // The runtime is linked into the tests, as a package manager links a
 // dependency whose own dependencies are next to it rather than inside of it.
-test('the setup is resolved from where the runtime really is', { timeout }, async (t) => {
+test('the harness is found from where the runtime really is', { timeout }, async (t) => {
   const cwd = await passing(t)
 
   const name = runtime.split('/')[0]

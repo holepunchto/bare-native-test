@@ -19,7 +19,15 @@ const { test } = require('bare-tap')
 const { Window } = require('bare-app-kit')
 
 test('lays out the window', async (t) => {
-  const window = new Window({ width: 300, height: 200 })
+  const window = new Window(
+    0,
+    0,
+    300,
+    200,
+    Window.STYLE_MASK.TITLED,
+    Window.BACKING_STORE_TYPE.BUFFERED,
+    false
+  )
   t.teardown(() => window.close())
 
   window.makeKeyAndOrderFront()
@@ -45,6 +53,28 @@ const { ok } = await run('test.js', { runtime: 'bare-app-kit/runtime' })
 ```
 
 The entry point is built into an app with <https://github.com/holepunchto/bare-build> for a device found with <https://github.com/holepunchto/bare-device>, and the output of the app is streamed as TAP. The run is judged by that output alone: it passes when the plan is complete and no test failed, however the app exits.
+
+### Runtimes
+
+A runtime is a module that exports the `bare` executables to build the app with, as `prebuilds` keyed by host, as `bare-build` expects. A runtime can also export `harness`, the path of a module keyed by platform, which the app loads before the tests. That is where a toolkit says how it behaves under a harness, such as that a case closing its last window does not quit the app:
+
+`runtime.js`
+
+```js
+exports.prebuilds = {
+  'darwin-arm64': () => ({
+    type: 'executable',
+    path: require.asset('./prebuilds/darwin-arm64/bare', __filename),
+    dependencies: []
+  })
+}
+
+exports.harness = {
+  darwin: require.resolve('./harness')
+}
+```
+
+A runtime that brings several toolkits together, as `bare-native/runtime` does, merges their `harness` exports as it merges their `prebuilds`.
 
 The app is installed with its runtime permissions already granted, so a test never waits on a permission dialog. On Android they still have to be declared, which the default manifest does not do, so a test that needs one passes a manifest of its own as `android: { manifest }` with `--build-config`, described below.
 

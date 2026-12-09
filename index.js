@@ -10,8 +10,8 @@ const platforms = {
   darwin: require('./lib/platform/darwin'),
   ios: {},
   android: {},
-  linux: require('./lib/platform/linux'),
-  win32: require('./lib/platform/win32')
+  linux: {},
+  win32: {}
 }
 
 module.exports = async function run(entry, opts = {}) {
@@ -73,33 +73,33 @@ module.exports = async function run(entry, opts = {}) {
   return { ok, planned, count, failed }
 }
 
-async function generate(entry, platform, runtime, base, out) {
+async function generate(entry, host, runtime, base, out) {
   fs.mkdirSync(out, { recursive: true })
 
   const wrapper = path.join(out, 'entry.cjs')
 
-  let source = platform.setup ? await platform.setup(resolver(runtime, base)) : ''
+  let source = ''
 
-  source += `\nrequire(${JSON.stringify(relative(out, path.resolve(base, entry)))})\n`
+  // The runtime says how its toolkit behaves under a harness, as a module that
+  // is loaded before the tests.
+  const { harness = {} } = await load(runtime, base)
+
+  const setup = harness[host.split('-')[0]]
+
+  if (setup) source += `require(${JSON.stringify(pathToFileURL(setup).href)})\n`
+
+  source += `require(${JSON.stringify(relative(out, path.resolve(base, entry)))})\n`
 
   fs.writeFileSync(wrapper, source)
 
   return wrapper
 }
 
-// The setup reaches into the toolkit of the runtime, which the runtime depends
-// on but the tests need not, so it is resolved from the runtime. A runtime given
-// as a module rather than a specifier has no location to resolve from.
-function resolver(runtime, base) {
-  if (typeof runtime !== 'string') return (specifier) => Promise.resolve(specifier)
+// As the build loads the runtime, so that both see the same module.
+async function load(runtime, base) {
+  if (typeof runtime !== 'string') return runtime
 
-  let parent = null
-
-  return async function (specifier) {
-    if (parent === null) parent = await locate(runtime, pathToFileURL(base + '/'))
-
-    return (await locate(specifier, parent)).href
-  }
+  return require(fileURLToPath(await locate(runtime, pathToFileURL(base + '/'))))
 }
 
 async function locate(specifier, parentURL) {
@@ -155,7 +155,7 @@ async function buildApp(entry, opts) {
     }
 
     for await (const resource of bareBuild(
-      await generate(entry, platform, runtime, base, out),
+      await generate(entry, host, runtime, base, out),
       options
     )) {
       if (resource.type === 'app') app = resource.path

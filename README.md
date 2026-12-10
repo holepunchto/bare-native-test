@@ -24,8 +24,8 @@ test('lays out the window', async (t) => {
     0,
     300,
     200,
-    Window.STYLE_MASK.TITLED,
-    Window.BACKING_STORE_TYPE.BUFFERED,
+    Window.StyleMask.Titled,
+    Window.BackingStoreType.Buffered,
     false
   )
   t.teardown(() => window.close())
